@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Despesas</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #0f0f0f; --surface: #1a1a1a; --border: #2e2e2e;
+    --accent: #c8f060; --accent2: #60c8f0; --danger: #f06060;
+    --text: #f0f0f0; --muted: #888; --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 100px; }
+
+  /* AUTH */
+  #authScreen { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 32px 24px; }
+  .auth-logo { font-size: 28px; font-weight: 800; letter-spacing: -1px; margin-bottom: 6px; }
+  .auth-logo span { color: var(--accent); }
+  .auth-subtitle { color: var(--muted); font-size: 14px; margin-bottom: 40px; }
+  .auth-tabs { display: flex; gap: 4px; background: var(--surface); border-radius: 10px; padding: 4px; margin-bottom: 24px; }
+  .auth-tab { flex: 1; text-align: center; padding: 10px; border-radius: 7px; font-size: 13px; font-weight: 700; cursor: pointer; color: var(--muted); transition: all 0.2s; border: none; background: none; font-family: 'Syne', sans-serif; }
+  .auth-tab.active { background: var(--bg); color: var(--accent); }
+  .auth-error { background: rgba(240,96,96,0.1); border: 1px solid rgba(240,96,96,0.3); color: var(--danger); border-radius: 10px; padding: 12px 16px; font-size: 13px; margin-bottom: 14px; display: none; }
+
+  /* SHARED */
+  .form-group { margin-bottom: 14px; }
+  label { display: block; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  input, select, textarea { width: 100%; background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius); color: var(--text); font-family: 'Syne', sans-serif; font-size: 15px; padding: 13px 16px; outline: none; transition: border-color 0.2s; -webkit-appearance: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  select option { background: #1a1a1a; }
+  textarea { resize: none; height: 70px; }
+  .valor-input { font-family: 'DM Mono', monospace; font-size: 22px; font-weight: 500; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn { width: 100%; padding: 16px; border-radius: var(--radius); border: none; font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+  .btn-primary { background: var(--accent); color: #0f0f0f; }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-danger { background: transparent; border: 1.5px solid var(--danger); color: var(--danger); font-size: 12px; padding: 8px 14px; width: auto; border-radius: 8px; }
+  .btn-logout { background: none; border: 1px solid var(--border); color: var(--muted); font-size: 11px; padding: 5px 10px; border-radius: 7px; cursor: pointer; font-family: 'Syne', sans-serif; font-weight: 600; }
+
+  /* APP */
+  #appScreen { display: none; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 20px; position: sticky; top: 0; z-index: 100; }
+  .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .logo { font-size: 16px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { color: var(--accent); }
+  .header-right { display: flex; gap: 8px; align-items: center; }
+  .total-pill { background: var(--accent); color: #0f0f0f; font-weight: 700; font-size: 12px; padding: 5px 12px; border-radius: 99px; font-family: 'DM Mono', monospace; }
+  .user-email { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; margin-bottom: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs { display: flex; gap: 4px; background: var(--bg); border-radius: 10px; padding: 4px; }
+  .tab { flex: 1; text-align: center; padding: 8px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--muted); transition: all 0.2s; border: none; background: none; font-family: 'Syne', sans-serif; }
+  .tab.active { background: var(--surface); color: var(--accent); }
+  .screen { display: none; padding: 20px; }
+  .screen.active { display: block; }
+  .filter-bar { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 4px; }
+  .filter-chip { white-space: nowrap; padding: 7px 14px; border-radius: 99px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1.5px solid var(--border); color: var(--muted); background: none; transition: all 0.2s; font-family: 'Syne', sans-serif; }
+  .filter-chip.active { border-color: var(--accent); color: var(--accent); background: rgba(200,240,96,0.08); }
+  .despesa-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .card-valor { font-family: 'DM Mono', monospace; font-size: 20px; font-weight: 500; color: var(--accent); }
+  .card-desc { font-size: 14px; margin-bottom: 8px; line-height: 1.4; }
+  .card-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tag { font-size: 10px; font-weight: 700; letter-spacing: 0.5px; padding: 3px 8px; border-radius: 5px; text-transform: uppercase; }
+  .tag-grupo { background: rgba(96,200,240,0.12); color: var(--accent2); border: 1px solid rgba(96,200,240,0.2); }
+  .tag-fonte { background: rgba(200,240,96,0.08); color: var(--accent); border: 1px solid rgba(200,240,96,0.15); }
+  .tag-data { background: rgba(255,255,255,0.05); color: var(--muted); border: 1px solid var(--border); font-family: 'DM Mono', monospace; letter-spacing: 0; text-transform: none; }
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; }
+  .loading { text-align: center; padding: 40px; color: var(--muted); font-size: 13px; }
+  .toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #0f0f0f; padding: 12px 24px; border-radius: 99px; font-weight: 700; font-size: 14px; z-index: 999; animation: toastIn 0.3s ease; white-space: nowrap; }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+  .resumo-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 12px; }
+  .resumo-titulo { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .resumo-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .resumo-item:last-child { border-bottom: none; }
+  .resumo-valor { font-family: 'DM Mono', monospace; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="authScreen">
+  <div class="auth-logo">💸 despesas<span>.</span></div>
+  <div class="auth-subtitle">Controle seus gastos com simplicidade</div>
+  <div class="auth-tabs">
+    <button class="auth-tab active" id="tabEntrar" onclick="setAuthMode('login')">Entrar</button>
+    <button class="auth-tab" id="tabCadastrar" onclick="setAuthMode('signup')">Cadastrar</button>
+  </div>
+  <div class="auth-error" id="authError"></div>
+  <div class="form-group">
+    <label>E-mail</label>
+    <input type="email" id="authEmail" placeholder="seu@email.com" autocomplete="email">
+  </div>
+  <div class="form-group">
+    <label>Senha</label>
+    <input type="password" id="authSenha" placeholder="••••••••" autocomplete="current-password">
+  </div>
+  <button class="btn btn-primary" id="btnAuth" onclick="autenticar()" style="margin-top:8px">Entrar</button>
+</div>
+
+<!-- APP -->
+<div id="appScreen">
+  <header>
+    <div class="header-top">
+      <div class="logo">💸 despesas<span>.</span></div>
+      <div class="header-right">
+        <div class="total-pill" id="totalHeader">R$ 0,00</div>
+        <button class="btn-logout" onclick="logout()">Sair</button>
+      </div>
+    </div>
+    <div class="user-email" id="userEmail"></div>
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('lancar', this)">＋ Lançar</button>
+      <button class="tab" onclick="showTab('lista', this)">📋 Lista</button>
+      <button class="tab" onclick="showTab('resumo', this)">📊 Resumo</button>
+    </div>
+  </header>
+
+  <div class="screen active" id="screen-lancar">
+    <div class="form-group">
+      <label>Valor (R$)</label>
+      <input class="valor-input" type="number" id="valor" placeholder="0,00" step="0.01" min="0">
+    </div>
+    <div class="form-group">
+      <label>Descrição</label>
+      <textarea id="descricao" placeholder="Do que se trata essa despesa?"></textarea>
+    </div>
+    <div class="row">
+      <div class="form-group">
+        <label>Grupo</label>
+        <input type="text" id="grupo" placeholder="Ex: Alimentação" list="grupos-list">
+        <datalist id="grupos-list"></datalist>
+      </div>
+      <div class="form-group">
+        <label>Data</label>
+        <input type="date" id="data">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Fonte pré-definida</label>
+      <select id="fonte_predefinida">
+        <option value="">— selecione —</option>
+        <option>Nubank</option><option>Bradesco</option><option>Itaú</option>
+        <option>Caixa</option><option>Santander</option><option>Inter</option>
+        <option>Picpay</option><option>Dinheiro</option><option>Pix</option>
+        <option>Cartão crédito</option><option>Débito automático</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Descrição da fonte (livre)</label>
+      <input type="text" id="fonte_descricao" placeholder="Ex: Cartão Ouro, conta conjunta…">
+    </div>
+    <button class="btn btn-primary" id="btnSalvar" onclick="salvarDespesa()">Salvar despesa</button>
+  </div>
+
+  <div class="screen" id="screen-lista">
+    <div class="filter-bar" id="filterBar"></div>
+    <div id="listaDespesas"><div class="loading">Carregando...</div></div>
+  </div>
+
+  <div class="screen" id="screen-resumo">
+    <div id="resumoContent"><div class="loading">Carregando...</div></div>
+  </div>
+</div>
+
+<script>
+const sb = supabase.createClient(
+  'https://lxzebuqwiyodufeucgpx.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx4emVidXF3aXlvZHVmZXVjZ3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE3MzI5NDgsImV4cCI6MjA4NzMwODk0OH0.SZOVKQcMYqqRnUfC0zK6L7O4NMQlU--bN2rltLU2ibU'
+);
+
+let despesas = [], filtroAtivo = 'todos', authMode = 'login';
+
+// ---- AUTH ----
+function setAuthMode(mode) {
+  authMode = mode;
+  document.getElementById('authError').style.display = 'none';
+  document.getElementById('tabEntrar').classList.toggle('active', mode === 'login');
+  document.getElementById('tabCadastrar').classList.toggle('active', mode === 'signup');
+  document.getElementById('btnAuth').textContent = mode === 'login' ? 'Entrar' : 'Criar conta';
+}
+
+async function autenticar() {
+  const email = document.getElementById('authEmail').value.trim();
+  const senha = document.getElementById('authSenha').value;
+  if (!email || !senha) { mostrarErroAuth('Preencha e-mail e senha.'); return; }
+
+  const btn = document.getElementById('btnAuth');
+  btn.disabled = true;
+  btn.textContent = authMode === 'login' ? 'Entrando...' : 'Criando conta...';
+
+  const result = authMode === 'login'
+    ? await sb.auth.signInWithPassword({ email, password: senha })
+    : await sb.auth.signUp({ email, password: senha });
+
+  btn.disabled = false;
+  setAuthMode(authMode);
+
+  if (result.error) {
+    const msgs = {
+      'Invalid login credentials': 'E-mail ou senha incorretos.',
+      'User already registered': 'Este e-mail já está cadastrado.',
+      'Password should be at least 6 characters': 'A senha deve ter ao menos 6 caracteres.',
+    };
+    mostrarErroAuth(msgs[result.error.message] || result.error.message);
+    return;
+  }
+
+  if (authMode === 'signup' && !result.data.session) {
+    mostrarErroAuth('✅ Conta criada! Verifique seu e-mail para confirmar.');
+    return;
+  }
+
+  iniciarApp(result.data.user);
+}
+
+function mostrarErroAuth(msg) {
+  const el = document.getElementById('authError');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+async function logout() {
+  await sb.auth.signOut();
+  despesas = [];
+  document.getElementById('appScreen').style.display = 'none';
+  document.getElementById('authScreen').style.display = 'flex';
+  document.getElementById('authEmail').value = '';
+  document.getElementById('authSenha').value = '';
+}
+
+function iniciarApp(user) {
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = 'block';
+  document.getElementById('userEmail').textContent = user.email;
+  document.getElementById('data').valueAsDate = new Date();
+  carregarDespesas();
+}
+
+sb.auth.getSession().then(({ data }) => {
+  if (data.session?.user) iniciarApp(data.session.user);
+});
+
+// ---- APP ----
+function showTab(tab, el) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('screen-' + tab).classList.add('active');
+  el.classList.add('active');
+  if (tab === 'lista') renderLista();
+  if (tab === 'resumo') renderResumo();
+}
+
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
+
+const fmtValor = v => parseFloat(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const fmtData = d => { if (!d) return ''; const [y,m,day] = d.split('-'); return `${day}/${m}/${y}`; };
+
+async function carregarDespesas() {
+  const { data } = await sb.from('despesas').select('*').order('data', { ascending: false });
+  despesas = data || [];
+  atualizarTotal();
+  const grupos = [...new Set(despesas.map(d => d.grupo).filter(Boolean))];
+  document.getElementById('grupos-list').innerHTML = grupos.map(g => `<option value="${g}">`).join('');
+}
+
+function atualizarTotal() {
+  const total = despesas.reduce((s, d) => s + parseFloat(d.valor || 0), 0);
+  document.getElementById('totalHeader').textContent = fmtValor(total);
+}
+
+async function salvarDespesa() {
+  const valor = parseFloat(document.getElementById('valor').value);
+  const descricao = document.getElementById('descricao').value.trim();
+  const grupo = document.getElementById('grupo').value.trim();
+  const data = document.getElementById('data').value;
+  const fonte_predefinida = document.getElementById('fonte_predefinida').value;
+  const fonte_descricao = document.getElementById('fonte_descricao').value.trim();
+
+  if (!valor || valor <= 0) { showToast('⚠️ Informe um valor válido'); return; }
+  if (!data) { showToast('⚠️ Informe a data'); return; }
+
+  const { data: { user } } = await sb.auth.getUser();
+  const btn = document.getElementById('btnSalvar');
+  btn.disabled = true; btn.textContent = 'Salvando...';
+
+  const { error } = await sb.from('despesas').insert([{
+    valor, descricao, grupo, data, fonte_predefinida, fonte_descricao, user_id: user.id
+  }]);
+
+  btn.disabled = false; btn.textContent = 'Salvar despesa';
+  if (error) { showToast('❌ Erro ao salvar: ' + error.message); return; }
+
+  showToast('✅ Despesa salva!');
+  ['valor','descricao','grupo','fonte_descricao'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('fonte_predefinida').value = '';
+  document.getElementById('data').valueAsDate = new Date();
+  await carregarDespesas();
+}
+
+async function excluirDespesa(id) {
+  if (!confirm('Excluir esta despesa?')) return;
+  await sb.from('despesas').delete().eq('id', id);
+  despesas = despesas.filter(d => d.id !== id);
+  atualizarTotal(); renderLista(); renderResumo();
+  showToast('🗑️ Removida');
+}
+
+function filtrar(grupo, el) {
+  filtroAtivo = grupo;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  renderLista();
+}
+
+function renderLista() {
+  const grupos = [...new Set(despesas.map(d => d.grupo).filter(Boolean))];
+  const fb = document.getElementById('filterBar');
+  fb.innerHTML = `<button class="filter-chip ${filtroAtivo==='todos'?'active':''}" onclick="filtrar('todos',this)">Todos</button>`;
+  grupos.forEach(g => fb.innerHTML += `<button class="filter-chip ${filtroAtivo===g?'active':''}" onclick="filtrar('${g}',this)">${g}</button>`);
+
+  const lista = filtroAtivo === 'todos' ? despesas : despesas.filter(d => d.grupo === filtroAtivo);
+  const el = document.getElementById('listaDespesas');
+
+  if (!lista.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">🪹</div><div>Nenhuma despesa encontrada</div></div>`;
+    return;
+  }
+
+  el.innerHTML = lista.map(d => `
+    <div class="despesa-card">
+      <div class="card-top">
+        <div class="card-valor">${fmtValor(d.valor)}</div>
+        <button class="btn btn-danger" onclick="excluirDespesa('${d.id}')">✕</button>
+      </div>
+      ${d.descricao ? `<div class="card-desc">${d.descricao}</div>` : ''}
+      <div class="card-meta">
+        <span class="tag tag-data">${fmtData(d.data)}</span>
+        ${d.grupo ? `<span class="tag tag-grupo">${d.grupo}</span>` : ''}
+        ${d.fonte_predefinida ? `<span class="tag tag-fonte">${d.fonte_predefinida}${d.fonte_descricao?' · '+d.fonte_descricao:''}</span>` : (d.fonte_descricao ? `<span class="tag tag-fonte">${d.fonte_descricao}</span>` : '')}
+      </div>
+    </div>`).join('');
+}
+
+function renderResumo() {
+  const el = document.getElementById('resumoContent');
+  if (!despesas.length) { el.innerHTML = `<div class="empty"><div class="empty-icon">📊</div><div>Sem dados ainda</div></div>`; return; }
+
+  const total = despesas.reduce((s,d) => s + parseFloat(d.valor||0), 0);
+  const agrupar = (key, fallback) => {
+    const map = {};
+    despesas.forEach(d => { const k = d[key]||fallback; map[k]=(map[k]||0)+parseFloat(d.valor||0); });
+    return Object.entries(map).sort((a,b) => b[1]-a[1]);
+  };
+
+  const linhas = entries => entries.map(([k,v]) => `
+    <div class="resumo-item"><span>${k}</span><span class="resumo-valor">${fmtValor(v)}</span></div>`).join('');
+
+  el.innerHTML = `
+    <div class="resumo-card">
+      <div class="resumo-titulo">Total geral</div>
+      <div class="card-valor" style="font-size:28px">${fmtValor(total)}</div>
+    </div>
+    <div class="resumo-card">
+      <div class="resumo-titulo">Por grupo</div>
+      ${linhas(agrupar('grupo','Sem grupo'))}
+    </div>
+    <div class="resumo-card">
+      <div class="resumo-titulo">Por fonte</div>
+      ${linhas(agrupar('fonte_predefinida','Não informada'))}
+    </div>`;
+}
+</script>
+</body>
+</html>
